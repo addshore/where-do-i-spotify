@@ -151,6 +151,7 @@ app.innerHTML = `
         <button class="tab-btn" data-tab="table" type="button">Top songs table</button>
         <button class="tab-btn" data-tab="zonechart" type="button">Top songs chart</button>
         <button class="tab-btn" data-tab="overlap" type="button">Overlap chart</button>
+        <button class="tab-btn" data-tab="compare" type="button">Compare zones</button>
       </div>
 
       <div class="tab-panel active" id="tab-zones">
@@ -173,6 +174,17 @@ app.innerHTML = `
         <p class="tiny">Each point is a song. X = number of zones where it appears, Y = total plays.</p>
         <div id="overlap-chart" class="chart"></div>
       </div>
+
+        <div class="tab-panel" id="tab-compare">
+          <div class="compare-controls">
+            <div id="compare-columns-list" class="compare-columns-list"></div>
+            <div class="compare-controls-row">
+              <button id="compare-add-btn" type="button" class="compare-add-btn">+ Add zone</button>
+              <label class="compare-topn-wrap">Top <input id="compare-topn" type="number" min="3" max="50" value="20" class="compare-topn-input"> songs</label>
+            </div>
+          </div>
+          <div id="compare-chart" class="chart compare-chart"></div>
+        </div>
     </section>
 
     <div id="zone-rename-overlay" class="rename-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="zone-rename-title">
@@ -206,6 +218,10 @@ const topSongsChart = document.querySelector<HTMLDivElement>('#top-songs-chart')
 const overlapChart = document.querySelector<HTMLDivElement>('#overlap-chart')!;
 const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.tab-btn'));
 const tabPanels = Array.from(document.querySelectorAll<HTMLDivElement>('.tab-panel'));
+const compareColumnsList = document.querySelector<HTMLDivElement>('#compare-columns-list')!;
+const compareAddBtn = document.querySelector<HTMLButtonElement>('#compare-add-btn')!;
+const compareTopNInput = document.querySelector<HTMLInputElement>('#compare-topn')!;
+const compareChart = document.querySelector<HTMLDivElement>('#compare-chart')!;
 const renameOverlay = document.querySelector<HTMLDivElement>('#zone-rename-overlay')!;
 const renameForm = document.querySelector<HTMLFormElement>('#zone-rename-form')!;
 const renameInput = document.querySelector<HTMLInputElement>('#zone-rename-input')!;
@@ -307,6 +323,34 @@ window.addEventListener('keydown', (event) => {
 
 zoneSelect.addEventListener('change', () => {
   renderTopSongsChart();
+});
+
+compareColumnsList.addEventListener('change', () => {
+  renderCompareChart();
+});
+compareColumnsList.addEventListener('click', (e: Event) => {
+  const target = e.target as HTMLElement;
+  const entry = target.closest<HTMLDivElement>('.compare-col-entry');
+  if (!entry) return;
+  if (target.classList.contains('compare-col-remove')) {
+    if (compareColumnsList.querySelectorAll('.compare-col-entry').length <= 2) return;
+    entry.remove();
+    renderCompareChart();
+  } else if (target.classList.contains('compare-col-move-left')) {
+    const prev = entry.previousElementSibling;
+    if (prev) compareColumnsList.insertBefore(entry, prev);
+    renderCompareChart();
+  } else if (target.classList.contains('compare-col-move-right')) {
+    const next = entry.nextElementSibling;
+    if (next) compareColumnsList.insertBefore(next, entry);
+    renderCompareChart();
+  }
+});
+compareAddBtn.addEventListener('click', () => {
+  addCompareColumn();
+});
+compareTopNInput.addEventListener('input', () => {
+  renderCompareChart();
 });
 
 for (const button of tabButtons) {
@@ -964,6 +1008,7 @@ function refreshZonesAndViews(): void {
   renderZoneTable();
   renderTopSongsChart();
   renderOverlapChart();
+  renderCompareChart();
   renderPointsLayer();
   refreshSummary();
 }
@@ -1200,6 +1245,8 @@ function renderZoneTable(): void {
   if (zoneNames.includes(previous)) {
     zoneSelect.value = previous;
   }
+  // Sync compare column zone options
+  syncCompareSelectOptions();
 }
 
 function renderTopSongsChart(): void {
@@ -1346,17 +1393,7 @@ function renderOverlapChart(): void {
 
   svg
     .append('g')
-    .attr('transform', `translate(0,${height - margin.bottom})`)
-    .call(d3.axisBottom(x).ticks(6).tickFormat(d3.format('d')));
-
-  svg
-    .append('g')
-    .attr('transform', `translate(${margin.left},0)`)
-    .call(d3.axisLeft(y).ticks(6).tickFormat(d3.format('d')));
-
-  svg
-    .append('g')
-    .selectAll('circle')
+    .selectAll<SVGCircleElement, OverlapPoint>('circle')
     .data(data)
     .join('circle')
     .attr('cx', (d: OverlapPoint) => x(d.zoneCount))
@@ -1390,8 +1427,194 @@ function renderOverlapChart(): void {
   }
 }
 
+function buildCompareColEntry(zoneName: string, optionsHtml: string): HTMLDivElement {
+  const entry = document.createElement('div');
+  entry.className = 'compare-col-entry';
+  entry.innerHTML = `<select class="compare-col-select">${optionsHtml}</select><button type="button" class="compare-col-btn compare-col-move-left" title="Move left">&#8592;</button><button type="button" class="compare-col-btn compare-col-move-right" title="Move right">&#8594;</button><button type="button" class="compare-col-btn compare-col-remove" title="Remove">&#215;</button>`;
+  const sel = entry.querySelector<HTMLSelectElement>('.compare-col-select')!;
+  if (zoneName) sel.value = zoneName;
+  return entry;
+}
+
+function addCompareColumn(zoneName?: string): void {
+  const namedZoneNames = [...zones.values()].map((z) => z.name).sort((a, b) => a.localeCompare(b));
+  const optionsHtml = namedZoneNames
+    .map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`)
+    .join('');
+  const entry = buildCompareColEntry(zoneName ?? namedZoneNames[0] ?? '', optionsHtml);
+  compareColumnsList.appendChild(entry);
+}
+
+function syncCompareSelectOptions(): void {
+  const namedZoneNames = [...zones.values()].map((z) => z.name).sort((a, b) => a.localeCompare(b));
+  const optionsHtml = namedZoneNames
+    .map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`)
+    .join('');
+  const existing = [...compareColumnsList.querySelectorAll<HTMLSelectElement>('.compare-col-select')];
+  if (existing.length === 0) {
+    if (namedZoneNames.length >= 1) addCompareColumn(namedZoneNames[0]);
+    if (namedZoneNames.length >= 2) addCompareColumn(namedZoneNames[1]);
+  } else {
+    for (const sel of existing) {
+      const prev = sel.value;
+      sel.innerHTML = optionsHtml;
+      if (namedZoneNames.includes(prev)) sel.value = prev;
+    }
+  }
+}
+
+function renderCompareChart(): void {
+  compareChart.innerHTML = '';
+  const zoneNames = [...compareColumnsList.querySelectorAll<HTMLSelectElement>('.compare-col-select')]
+    .map((s) => s.value)
+    .filter((v) => v !== '');
+  const topN = Math.max(3, Math.min(50, parseInt(compareTopNInput.value, 10) || 20));
+
+  if (zoneNames.length < 2) {
+    compareChart.innerHTML = '<p class="tiny">Add at least two zones to compare.</p>';
+    return;
+  }
+
+  const zoneSongs = buildZoneSongMap();
+  type ColData = { name: string; songs: SongAggregate[]; rankMap: Map<string, number> };
+  const columns: ColData[] = zoneNames.map((name) => {
+    const songs = (zoneSongs.get(name) ?? []).slice(0, topN);
+    const rankMap = new Map<string, number>();
+    songs.forEach((s, i) => rankMap.set(`${s.track}::${s.artist}`, i + 1));
+    return { name, songs, rankMap };
+  });
+
+  if (columns.every((c) => c.songs.length === 0)) {
+    compareChart.innerHTML = '<p class="tiny">No plays in the selected zones yet.</p>';
+    return;
+  }
+
+  const N = columns.length;
+  const labelW = 190;    // outer label area
+  const rankW = 30;      // rank number width beside dots
+  const dotGap = 8;      // gap between dot and rank number
+  const colSpacing = 270; // distance between adjacent column dots
+  const svgWidth = labelW + rankW + (N - 1) * colSpacing + rankW + labelW;
+  const rowH = 28;
+  const maxRows = Math.max(...columns.map((c) => c.songs.length));
+  const mTop = 52;
+  const mBot = 20;
+  const svgHeight = mTop + maxRows * rowH + mBot;
+  const getDotX = (i: number) => labelW + rankW + i * colSpacing;
+  const cPalette = d3.schemeTableau10;
+
+  const svg = d3
+    .create('svg')
+    .attr('viewBox', `0 0 ${svgWidth} ${svgHeight}`)
+    .attr('width', svgWidth)
+    .attr('height', svgHeight)
+    .attr('font-family', 'inherit')
+    .attr('font-size', 12);
+
+  // Column headers
+  for (let ci = 0; ci < N; ci++) {
+    svg.append('text')
+      .attr('x', getDotX(ci))
+      .attr('y', 28)
+      .attr('text-anchor', 'middle')
+      .attr('font-weight', '600')
+      .attr('fill', '#3a3a3a')
+      .text(columns[ci].name);
+  }
+
+  // Bezier lines between adjacent column pairs
+  for (let ci = 0; ci < N - 1; ci++) {
+    const colA = columns[ci];
+    const colB = columns[ci + 1];
+    const x1 = getDotX(ci);
+    const x2 = getDotX(ci + 1);
+    const cx1 = x1 + colSpacing / 3;
+    const cx2 = x2 - colSpacing / 3;
+    for (const [i, s] of colA.songs.entries()) {
+      const key = `${s.track}::${s.artist}`;
+      const rB = colB.rankMap.get(key);
+      if (rB === undefined) continue;
+      const y1 = mTop + i * rowH + rowH / 2;
+      const y2 = mTop + (rB - 1) * rowH + rowH / 2;
+      const delta = rB - (i + 1);
+      const lineColor = delta < 0 ? '#1e73be' : delta > 0 ? '#c0392b' : '#888';
+      svg
+        .append('path')
+        .attr('d', `M${x1},${y1} C${cx1},${y1} ${cx2},${y2} ${x2},${y2}`)
+        .attr('fill', 'none')
+        .attr('stroke', lineColor)
+        .attr('stroke-width', 1.8)
+        .attr('stroke-opacity', delta === 0 ? 0.4 : 0.65)
+        .append('title')
+        .text(`${key.split('::')[0]}: #${i + 1} in ${colA.name} → #${rB} in ${colB.name} (${delta > 0 ? '+' : ''}${delta})`);
+    }
+  }
+
+  // Dots and labels per column
+  for (let ci = 0; ci < N; ci++) {
+    const col = columns[ci];
+    const dotx = getDotX(ci);
+    const isFirst = ci === 0;
+    const isLast = ci === N - 1;
+    for (const [i, s] of col.songs.entries()) {
+      const key = `${s.track}::${s.artist}`;
+      const cy = mTop + i * rowH + rowH / 2;
+      const rank = i + 1;
+      const inPrev = ci > 0 && columns[ci - 1].rankMap.has(key);
+      const inNext = ci < N - 1 && columns[ci + 1].rankMap.has(key);
+      const connected = inPrev || inNext;
+      const dotColor = cPalette[i % cPalette.length];
+
+      svg.append('circle')
+        .attr('cx', dotx).attr('cy', cy).attr('r', 5)
+        .attr('fill', dotColor).attr('fill-opacity', connected ? 1 : 0.3)
+        .append('title')
+        .text(`${s.track} — ${s.artist}\n#${rank} in ${col.name} (${s.plays} plays)`);
+
+      if (isFirst) {
+        // Rank number to the left of dot
+        svg.append('text')
+          .attr('x', dotx - dotGap).attr('y', cy)
+          .attr('dominant-baseline', 'middle').attr('text-anchor', 'end')
+          .attr('fill', '#aaa').attr('font-size', 11)
+          .text(`${rank}`);
+        // Song label further left
+        svg.append('text')
+          .attr('x', dotx - rankW - dotGap).attr('y', cy)
+          .attr('dominant-baseline', 'middle').attr('text-anchor', 'end')
+          .attr('fill', connected ? '#3a3a3a' : '#ccc')
+          .text(`${truncate(s.track, 22)} — ${truncate(s.artist, 16)}`)
+          .append('title').text(`${s.track} — ${s.artist} (${s.plays} plays)`);
+      } else if (isLast) {
+        // Rank number to the right of dot
+        svg.append('text')
+          .attr('x', dotx + dotGap).attr('y', cy)
+          .attr('dominant-baseline', 'middle').attr('text-anchor', 'start')
+          .attr('fill', '#aaa').attr('font-size', 11)
+          .text(`${rank}`);
+        // Song label further right
+        svg.append('text')
+          .attr('x', dotx + rankW + dotGap).attr('y', cy)
+          .attr('dominant-baseline', 'middle').attr('text-anchor', 'start')
+          .attr('fill', connected ? '#3a3a3a' : '#ccc')
+          .text(`${truncate(s.track, 22)} — ${truncate(s.artist, 16)}`)
+          .append('title').text(`${s.track} — ${s.artist} (${s.plays} plays)`);
+      } else {
+        // Middle column: tiny rank below dot
+        svg.append('text')
+          .attr('x', dotx).attr('y', cy + 7)
+          .attr('dominant-baseline', 'hanging').attr('text-anchor', 'middle')
+          .attr('fill', '#bbb').attr('font-size', 9)
+          .text(`${rank}`);
+      }
+    }
+  }
+
+  const node = svg.node();
+  if (node) compareChart.appendChild(node);
+}
+
 function renderPointsLayer(): void {
-  pointsLayer.clearLayers();
   if (zonedPlays.length === 0) {
     return;
   }

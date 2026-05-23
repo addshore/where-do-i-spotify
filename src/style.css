@@ -451,6 +451,95 @@ select {
   padding: 0.22rem;
 }
 
+.compare-controls {
+  margin-bottom: 0.8rem;
+}
+
+.compare-columns-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.compare-col-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  background: #f5f5f5;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  padding: 0.25rem 0.35rem;
+}
+
+.compare-col-select {
+  font-size: 0.88rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 0.18rem 0.3rem;
+  background: #fff;
+  min-width: 110px;
+}
+
+.compare-col-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.1rem 0.3rem;
+  font-size: 0.95rem;
+  color: #777;
+  border-radius: 3px;
+  line-height: 1;
+}
+
+.compare-col-btn:hover {
+  background: #e0e0e0;
+  color: #333;
+}
+
+.compare-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.compare-add-btn {
+  font-size: 0.85rem;
+  padding: 0.28rem 0.7rem;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.compare-add-btn:hover {
+  background: var(--accent-strong);
+}
+
+.compare-topn-wrap {
+  font-size: 0.88rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text);
+}
+
+.compare-topn-input {
+  width: 54px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 0.18rem 0.3rem;
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.compare-chart {
+  min-height: 400px;
+  overflow-x: auto;
+}
+
 .results-table {
   width: 100%;
   border-collapse: collapse;
